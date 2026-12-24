@@ -107,7 +107,7 @@
             padding: 10px 20px 20px 20px;
             border-radius: 10px;
             transition: all 0.3s ease;
-            max-height: 1000px;
+            max-height: 1600px;
             overflow: hidden;
         }
 
@@ -128,6 +128,17 @@
             border-radius: 8px;
             border: none;
         }
+
+        .excel-control {
+            margin: 15px;
+            padding: 15px;
+            background: #e3f2fd;
+            border-radius: 8px;
+        }
+
+        .excel-control input { max-width: 100%; }
+        .excel-control p { margin: 8px 0; color: #333; }
+        .excel-control button { padding: 8px 16px; font-size: 0.9em; }
 
         .input-group {
             display: flex;
@@ -330,7 +341,7 @@
         .slot-display {
             display: flex;
             justify-content: center;
-            gap: 25px;
+            gap: min(25px, calc(120px / var(--digit-count, 3)));
             margin-bottom: 0;
         }
 
@@ -342,12 +353,14 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 10em;
+            font-size: min(10em, calc(45vw / var(--digit-count, 3)));
             font-weight: bold;
             color: #2c3e50;
             box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
             position: relative;
             overflow: hidden;
+            min-width: 0;
+            flex: 0 1 180px;
         }
 
         .slot-digit-inner {
@@ -556,7 +569,7 @@
             .slot-digit {
                 width: 100px;
                 height: 150px;
-                font-size: 5em;
+                font-size: min(5em, calc(45vw / var(--digit-count, 3)));
             }
 
             .slot-display {
@@ -613,6 +626,13 @@
         </button>
 
         <div class="input-section" id="settingsSection">
+            <div class="excel-control">
+                <label for="excelFile">📄 นำเข้ารายชื่อโต๊ะจาก Excel (.xlsx)</label>
+                <input type="file" id="excelFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+                <p>ใช้คอลัมน์ A ของชีตแรก มีหัวตาราง “เลขโต๊ะที่มีสิทธิ์ลุ้นรางวัล” ได้ รองรับไม่เกิน 2,000 โต๊ะ และไฟล์ไม่เกิน 1 MB</p>
+                <p id="sourceStatus" role="status"></p>
+                <button type="button" id="rangeModeButton" onclick="useNumberRange()" hidden>กลับไปใช้ช่วงตัวเลข</button>
+            </div>
             <div class="range-inputs">
                 <div class="input-group">
                     <label for="minNumber">🔢 ตัวเลขเริ่มต้น (Min):</label>
@@ -647,7 +667,7 @@
             <div class="add-numbers-section">
                 <h4>➕ เพิ่มหมายเลขที่สุ่มไปแล้ว (ป้องกันการสุ่มซ้ำหลัง Refresh)</h4>
                 <input type="text" id="addNumbersInput" class="add-numbers-input" 
-                       placeholder="ใส่หมายเลข เช่น 5, 10, 25 หรือ 5-10 (คั่นด้วยเครื่องหมาย , หรือ -)">
+                       placeholder="เช่น 5, 10, N 1 (คั่นด้วย ,; ใช้ 5-10 ได้ในโหมดช่วงตัวเลข)">
                 <button class="btn-add-numbers" onclick="addPreviousNumbers()">เพิ่มหมายเลข</button>
             </div>
             
@@ -709,6 +729,7 @@
         </div>
     </div>
 
+    <script src="vendor/exceljs.min.js"></script>
     <script>
         let allNumbers = [];
         let remainingNumbers = [];
@@ -721,6 +742,170 @@
         let currentMin = null;
         let currentMax = null;
         let animationSpeed = 1; // ค่าเริ่มต้น 1x
+        let importedNumbers = null;
+        let isImporting = false;
+
+        function updateSourceStatus() {
+            document.getElementById('sourceStatus').textContent = importedNumbers
+                ? `ใช้รายชื่อจาก Excel ${importedNumbers.length} โต๊ะ`
+                : 'ใช้ช่วงตัวเลข Min - Max';
+            document.getElementById('rangeModeButton').hidden = !importedNumbers;
+            document.getElementById('minNumber').disabled = !!importedNumbers;
+            document.getElementById('maxNumber').disabled = !!importedNumbers;
+        }
+
+        function validateExcelArchive(buffer) {
+            const view = new DataView(buffer);
+            let end = -1;
+            for (let i = view.byteLength - 22; i >= Math.max(0, view.byteLength - 65557); i--) {
+                if (view.getUint32(i, true) === 0x06054b50 && i + 22 + view.getUint16(i + 20, true) === view.byteLength) {
+                    end = i;
+                    break;
+                }
+            }
+            if (end < 0 || view.getUint16(end + 4, true) || view.getUint16(end + 6, true)) {
+                throw new Error('ไฟล์ไม่ใช่ Excel .xlsx ที่ถูกต้อง');
+            }
+            const count = view.getUint16(end + 10, true);
+            const size = view.getUint32(end + 12, true);
+            let offset = view.getUint32(end + 16, true);
+            if (count > 500 || count !== view.getUint16(end + 8, true) || offset + size > end) {
+                throw new Error('โครงสร้างไฟล์ Excel ไม่รองรับ');
+            }
+            let expandedSize = 0;
+            for (let i = 0; i < count; i++) {
+                if (offset + 46 > end || view.getUint32(offset, true) !== 0x02014b50 || (view.getUint16(offset + 8, true) & 1)) {
+                    throw new Error('โครงสร้างไฟล์ Excel ไม่รองรับหรือมีการเข้ารหัส');
+                }
+                expandedSize += view.getUint32(offset + 24, true);
+                if (expandedSize > 12 * 1024 * 1024) throw new Error('ข้อมูลในไฟล์มีขนาดใหญ่เกิน 12 MB');
+                offset += 46 + view.getUint16(offset + 28, true) + view.getUint16(offset + 30, true) + view.getUint16(offset + 32, true);
+            }
+            if (offset !== view.getUint32(end + 16, true) + size) throw new Error('โครงสร้างไฟล์ Excel ไม่ถูกต้อง');
+        }
+
+        async function parseExcel(buffer) {
+            const workbook = new ExcelJS.Workbook();
+            await workbook.xlsx.load(buffer);
+            const sheet = workbook.worksheets[0];
+            if (!sheet || sheet.rowCount > 10000) throw new Error('ไม่พบชีตแรก หรือชีตมีจำนวนแถวเกิน 10,000 แถว');
+            const numbers = [];
+            let first = true;
+            sheet.eachRow((row, rowNumber) => {
+                const cell = row.getCell(1);
+                if (cell.value === null || cell.value === undefined || cell.value === '') return;
+                if (cell.type !== 2 && cell.type !== 3) throw new Error(`แถว ${rowNumber}: กรุณาใช้ตัวเลขหรือข้อความเท่านั้น (ไม่ใช้สูตร)`);
+                if (cell.type === 2 && (!Number.isSafeInteger(cell.value) || cell.value < 0)) throw new Error(`แถว ${rowNumber}: เลขโต๊ะต้องเป็นจำนวนเต็มไม่ติดลบ`);
+                const value = String(cell.value).trim();
+                if (!value) return;
+                if (first && value === 'เลขโต๊ะที่มีสิทธิ์ลุ้นรางวัล') {
+                    first = false;
+                    return;
+                }
+                first = false;
+                if (Array.from(value).length > 12) throw new Error(`แถว ${rowNumber}: เลขโต๊ะยาวเกิน 12 ตัวอักษร`);
+                numbers.push(value);
+                if (numbers.length > 2000) throw new Error('ไฟล์มีรายชื่อเกิน 2,000 แถว');
+            });
+            if (!numbers.length) throw new Error('ไม่พบเลขโต๊ะในคอลัมน์ A ของชีตแรก');
+            return { numbers: [...new Set(numbers)], duplicates: numbers.length - new Set(numbers).size };
+        }
+
+        function parseExcelInWorker(buffer) {
+            if (!window.Worker) return parseExcel(buffer);
+            const script = `importScripts(${JSON.stringify(new URL('vendor/exceljs.min.js', location.href).href)});
+                const parseExcel = ${parseExcel.toString()};
+                onmessage = async event => {
+                    try { postMessage({ result: await parseExcel(event.data) }); }
+                    catch (error) { postMessage({ error: error.message }); }
+                };`;
+            const url = URL.createObjectURL(new Blob([script], { type: 'text/javascript' }));
+            return new Promise((resolve, reject) => {
+                let worker;
+                try {
+                    worker = new Worker(url);
+                } catch (error) {
+                    URL.revokeObjectURL(url);
+                    parseExcel(buffer).then(resolve, reject);
+                    return;
+                }
+                const timer = setTimeout(() => {
+                    worker.terminate();
+                    URL.revokeObjectURL(url);
+                    reject(new Error('อ่านไฟล์ใช้เวลานานเกินไป กรุณาตรวจสอบไฟล์'));
+                }, 15000);
+                const finish = () => {
+                    clearTimeout(timer);
+                    worker.terminate();
+                    URL.revokeObjectURL(url);
+                };
+                worker.onmessage = event => {
+                    finish();
+                    if (event.data.error) reject(new Error(event.data.error));
+                    else resolve(event.data.result);
+                };
+                worker.onerror = event => {
+                    event.preventDefault();
+                    finish();
+                    parseExcel(buffer).then(resolve, reject);
+                };
+                worker.postMessage(buffer);
+            });
+        }
+
+        document.getElementById('excelFile').addEventListener('change', async function() {
+            const file = this.files[0];
+            if (!file) return;
+            if (isAnimating || isImporting) {
+                alert('⚠️ กรุณารอให้การจับรางวัลหรือการนำเข้าเสร็จก่อน');
+                this.value = '';
+                return;
+            }
+            isImporting = true;
+            document.querySelector('.btn-random').disabled = true;
+            document.getElementById('sourceStatus').textContent = 'กำลังอ่านไฟล์ Excel...';
+            try {
+                if (!/\.xlsx$/i.test(file.name) || file.size > 1024 * 1024) throw new Error('กรุณาเลือกไฟล์ .xlsx ขนาดไม่เกิน 1 MB');
+                const buffer = await file.arrayBuffer();
+                validateExcelArchive(buffer);
+                const parsed = await parseExcelInWorker(buffer);
+                loadFromLocalStorage();
+                if (results.length && !confirm('การนำเข้าจะล้างผลการจับรางวัลเดิม ต้องการดำเนินการต่อหรือไม่?')) return;
+                importedNumbers = parsed.numbers;
+                allNumbers = importedNumbers.slice();
+                results = [];
+                drawTimes = [];
+                recomputeRemaining();
+                const saved = updateResults();
+                adjustSlotDigits(1);
+                updateSlotDisplay('–');
+                if (saved) alert(`✅ นำเข้าสำเร็จ ${importedNumbers.length} โต๊ะ${parsed.duplicates ? ` (ตัดรายการซ้ำ ${parsed.duplicates} แถว)` : ''}`);
+            } catch (error) {
+                console.error('Excel import failed:', error);
+                alert('⚠️ นำเข้า Excel ไม่สำเร็จ: ' + error.message);
+            } finally {
+                isImporting = false;
+                document.querySelector('.btn-random').disabled = false;
+                this.value = '';
+                updateSourceStatus();
+            }
+        });
+
+        function useNumberRange() {
+            if (isAnimating || isImporting) return;
+            if (!getNumberRange()) return;
+            if (!confirm('เปลี่ยนไปใช้ช่วงตัวเลขและล้างผลการจับรางวัลเดิมหรือไม่?')) return;
+            importedNumbers = null;
+            allNumbers = [];
+            results = [];
+            drawTimes = [];
+            currentMin = currentMax = null;
+            initializeNumbers(true);
+            updateSourceStatus();
+            updateResults();
+            adjustSlotDigits(String(currentMax).length);
+            updateSlotDisplay(0);
+        }
 
         function getNumberRange() {
             const min = parseInt(document.getElementById('minNumber').value);
@@ -751,6 +936,7 @@
         }
 
         function initializeNumbers(force = false) {
+            if (importedNumbers) return true;
             const range = getNumberRange();
             if (!range) return false;
             
@@ -786,6 +972,12 @@
 
         function updateSlotDisplay(number, slotIndex = null) {
             const slots = document.querySelectorAll('.slot-digit-inner');
+            if (importedNumbers) {
+                slots.forEach((slot, index) => {
+                    slot.textContent = Array.from(String(number))[index] || '';
+                });
+                return;
+            }
             const range = getNumberRange();
             if (!range) return;
             
@@ -808,6 +1000,7 @@
         function adjustSlotDigits(digitCount) {
             const slotDisplay = document.getElementById('slotDisplay');
             slotDisplay.innerHTML = '';
+            slotDisplay.style.setProperty('--digit-count', digitCount);
             
             for (let i = 0; i < digitCount; i++) {
                 const digitDiv = document.createElement('div');
@@ -818,7 +1011,7 @@
         }
 
         function randomNumber() {
-            if (isAnimating) return;
+            if (isAnimating || isImporting) return;
 
             // ใช้ข้อมูลล่าสุดเสมอ เผื่อมีการจับจากแท็บอื่น
             loadFromLocalStorage();
@@ -827,8 +1020,8 @@
             if (!initializeNumbers()) return;
 
             const uniqueValue = document.getElementById('uniqueValue').checked;
-            const range = getNumberRange();
-            if (!range) return;
+            const range = importedNumbers ? null : getNumberRange();
+            if (!importedNumbers && !range) return;
 
             // Check if all numbers used
             if (uniqueValue && remainingNumbers.length === 0) {
@@ -851,19 +1044,21 @@
             }
 
             // Calculate digit count
-            const maxDigits = String(range.max).length;
-            adjustSlotDigits(maxDigits);
-
             // Select final number first
             let selectedNumber;
             if (uniqueValue && remainingNumbers.length > 0) {
                 const randomIndex = Math.floor(Math.random() * remainingNumbers.length);
                 selectedNumber = remainingNumbers[randomIndex];
+            } else if (importedNumbers) {
+                selectedNumber = allNumbers[Math.floor(Math.random() * allNumbers.length)];
             } else {
                 selectedNumber = Math.floor(Math.random() * (range.max - range.min + 1)) + range.min;
             }
 
-            const finalDigits = padNumber(selectedNumber, maxDigits).split('');
+            const finalDigits = importedNumbers
+                ? Array.from(selectedNumber)
+                : padNumber(selectedNumber, String(range.max).length).split('');
+            adjustSlotDigits(finalDigits.length);
 
             // บันทึกทันทีก่อนวงล้อหมุน เพื่อไม่ให้เลขหายถ้าปิดหน้าเว็บกลางคัน
             results.push(selectedNumber);
@@ -956,10 +1151,14 @@
                 localStorage.setItem('lottery_remainingNumbers', JSON.stringify(remainingNumbers));
                 localStorage.setItem('lottery_currentMin', currentMin);
                 localStorage.setItem('lottery_currentMax', currentMax);
+                localStorage.setItem('lottery_importedNumbers', JSON.stringify(importedNumbers));
                 storageOk = true;
+                return true;
             } catch (e) {
                 storageOk = false;
                 console.log('Failed to save to localStorage:', e);
+                alert('⚠️ ไม่สามารถบันทึกข้อมูลในเบราว์เซอร์ได้ กรุณาตรวจสอบพื้นที่จัดเก็บและอย่าปิดหน้านี้');
+                return false;
             }
         }
 
@@ -972,6 +1171,7 @@
                 const savedDrawTimes = localStorage.getItem('lottery_drawTimes');
                 const savedMin = localStorage.getItem('lottery_currentMin');
                 const savedMax = localStorage.getItem('lottery_currentMax');
+                const savedImported = localStorage.getItem('lottery_importedNumbers');
                 
                 if (savedResults) {
                     results = JSON.parse(savedResults);
@@ -988,6 +1188,7 @@
                 if (savedMax !== null) {
                     currentMax = parseInt(savedMax);
                 }
+                importedNumbers = savedImported ? JSON.parse(savedImported) : null;
                 recomputeRemaining();
             } catch (e) {
                 console.log('Failed to load from localStorage:', e);
@@ -1028,18 +1229,20 @@
 
         // โหลดข้อมูลที่แท็บอื่นบันทึกไว้มาแสดง
         function syncFromStorage() {
+            if (isAnimating || isImporting) return;
             const oldMin = currentMin;
             const oldMax = currentMax;
             loadFromLocalStorage();
             if (currentMin !== oldMin || currentMax !== oldMax) {
                 restoreRangeInputs();
             }
+            updateSourceStatus();
             renderResults();
         }
 
         function updateResults() {
             renderResults();
-            saveToLocalStorage();
+            return saveToLocalStorage();
         }
 
         function renderResults() {
@@ -1057,12 +1260,22 @@
             if (shown.length > 0 && showAllResults) {
                 resultsSection.style.display = 'block';
                 
-                resultsList.innerHTML = shown.map(({ num, index, time }) => `
-                    <div class="result-item" title="${time ? 'จับเมื่อ ' + new Date(time).toLocaleString('th-TH') : ''}">
-                        <div class="item-number">${index + 1}.</div>
-                        <div class="item-value">${num}</div>
-                    </div>
-                `).join('');
+                resultsList.replaceChildren();
+                const fragment = document.createDocumentFragment();
+                shown.forEach(({ num, index, time }) => {
+                    const item = document.createElement('div');
+                    item.className = 'result-item';
+                    item.title = time ? 'จับเมื่อ ' + new Date(time).toLocaleString('th-TH') : '';
+                    const number = document.createElement('div');
+                    number.className = 'item-number';
+                    number.textContent = `${index + 1}.`;
+                    const value = document.createElement('div');
+                    value.className = 'item-value';
+                    value.textContent = num;
+                    item.append(number, value);
+                    fragment.appendChild(item);
+                });
+                resultsList.appendChild(fragment);
 
                 const uniqueValue = document.getElementById('uniqueValue').checked;
                 if (uniqueValue && allNumbers.length > 0) {
@@ -1076,7 +1289,7 @@
         }
 
         function clearResults() {
-            if (isAnimating) return;
+            if (isAnimating || isImporting) return;
 
             const confirmClear = confirm('🗑️ ต้องการล้างรายชื่อผู้โชคดีทั้งหมดหรือไม่?');
             if (!confirmClear) return;
@@ -1084,20 +1297,16 @@
             results = [];
             drawTimes = [];
             
-            // Clear localStorage
-            localStorage.removeItem('lottery_results');
-            localStorage.removeItem('lottery_drawTimes');
-            localStorage.removeItem('lottery_allNumbers');
-            localStorage.removeItem('lottery_remainingNumbers');
-            localStorage.removeItem('lottery_currentMin');
-            localStorage.removeItem('lottery_currentMax');
-            
             // Reinitialize with current range
             initializeNumbers(true);
+            recomputeRemaining();
             updateResults();
             
-            const range = getNumberRange();
-            if (range) {
+            const range = importedNumbers ? null : getNumberRange();
+            if (importedNumbers) {
+                adjustSlotDigits(1);
+                updateSlotDisplay('–');
+            } else if (range) {
                 const maxDigits = String(range.max).length;
                 adjustSlotDigits(maxDigits);
                 updateSlotDisplay(0);
@@ -1105,17 +1314,18 @@
         }
 
         function addPreviousNumbers() {
+            if (isAnimating || isImporting) return;
             const input = document.getElementById('addNumbersInput').value.trim();
             if (!input) {
                 alert('⚠️ กรุณาใส่หมายเลข');
                 return;
             }
 
-            const range = getNumberRange();
-            if (!range) return;
-
             // ใช้ข้อมูลล่าสุดเสมอ เผื่อมีการจับจากแท็บอื่น
             loadFromLocalStorage();
+
+            const range = importedNumbers ? null : getNumberRange();
+            if (!importedNumbers && !range) return;
 
             // Initialize if not yet
             if (allNumbers.length === 0) {
@@ -1124,12 +1334,15 @@
 
             const numbersToAdd = [];
             const parts = input.split(',');
+            const eligible = importedNumbers ? new Set(allNumbers) : null;
 
             for (const part of parts) {
                 const trimmed = part.trim();
                 
                 // Check if it's a range (e.g., "5-10")
-                if (trimmed.includes('-')) {
+                if (eligible) {
+                    if (eligible.has(trimmed)) numbersToAdd.push(trimmed);
+                } else if (trimmed.includes('-')) {
                     const [start, end] = trimmed.split('-').map(s => parseInt(s.trim()));
                     if (!isNaN(start) && !isNaN(end) && start <= end) {
                         for (let i = start; i <= end; i++) {
@@ -1148,7 +1361,7 @@
             }
 
             if (numbersToAdd.length === 0) {
-                alert('⚠️ ไม่พบหมายเลขที่ถูกต้องในช่วง ' + range.min + ' - ' + range.max);
+                alert(importedNumbers ? '⚠️ ไม่พบหมายเลขในรายชื่อ Excel' : '⚠️ ไม่พบหมายเลขที่ถูกต้องในช่วง ' + range.min + ' - ' + range.max);
                 return;
             }
 
@@ -1223,6 +1436,7 @@
         loadFromLocalStorage();
         loadSettings();
         restoreRangeInputs();
+        updateSourceStatus();
         
         // แท็บอื่นบันทึกข้อมูล หรือกลับมาที่หน้านี้ด้วยปุ่ม Back
         window.addEventListener('storage', syncFromStorage);
@@ -1231,7 +1445,7 @@
         });
         
         // Initialize display
-        updateSlotDisplay(0);
+        if (!importedNumbers) updateSlotDisplay(0);
         
         // Update results display if there are saved results
         if (results.length > 0) {
