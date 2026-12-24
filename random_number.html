@@ -713,7 +713,10 @@
         let allNumbers = [];
         let remainingNumbers = [];
         let results = [];
+        let drawTimes = []; // เวลาที่จับ (ms) ตำแหน่งตรงกับ results, null = ไม่ทราบเวลา
         let isAnimating = false;
+        let spinningIndex = -1; // ตำแหน่งใน results ของเลขที่วงล้อยังหมุนไม่จบ (ยังไม่แสดงในรายชื่อ)
+        let storageOk = true; // false = บันทึกครั้งล่าสุดไม่สำเร็จ ห้ามโหลดของเก่ามาทับ
         let currentNumber = 0;
         let currentMin = null;
         let currentMax = null;
@@ -741,6 +744,12 @@
             return { min, max };
         }
 
+        // เลขที่เหลือ = เลขทั้งหมดในช่วง ลบด้วยเลขที่จับไปแล้ว
+        function recomputeRemaining() {
+            const drawn = new Set(results);
+            remainingNumbers = allNumbers.filter(num => !drawn.has(num));
+        }
+
         function initializeNumbers(force = false) {
             const range = getNumberRange();
             if (!range) return false;
@@ -754,7 +763,6 @@
                 for (let i = range.min; i <= range.max; i++) {
                     allNumbers.push(i);
                 }
-                remainingNumbers = [...allNumbers];
                 currentMin = range.min;
                 currentMax = range.max;
                 
@@ -763,9 +771,11 @@
                     const confirm = window.confirm('🔄 ช่วงตัวเลขเปลี่ยนแปลง ต้องการล้างผลลัพธ์เก่าหรือไม่?');
                     if (confirm) {
                         results = [];
-                        updateResults();
+                        drawTimes = [];
                     }
                 }
+                recomputeRemaining();
+                updateResults();
             }
             return true;
         }
@@ -810,6 +820,9 @@
         function randomNumber() {
             if (isAnimating) return;
 
+            // ใช้ข้อมูลล่าสุดเสมอ เผื่อมีการจับจากแท็บอื่น
+            loadFromLocalStorage();
+
             // Check and initialize numbers (will detect range changes)
             if (!initializeNumbers()) return;
 
@@ -821,8 +834,9 @@
             if (uniqueValue && remainingNumbers.length === 0) {
                 const restart = confirm('🎊 จับรางวัลครบทุกหมายเลขแล้ว!\n\nต้องการเริ่มจับรางวัลใหม่หรือไม่?');
                 if (restart) {
-                    remainingNumbers = [...allNumbers];
                     results = [];
+                    drawTimes = [];
+                    recomputeRemaining();
                     updateResults();
                 } else {
                     return;
@@ -845,12 +859,18 @@
             if (uniqueValue && remainingNumbers.length > 0) {
                 const randomIndex = Math.floor(Math.random() * remainingNumbers.length);
                 selectedNumber = remainingNumbers[randomIndex];
-                remainingNumbers.splice(randomIndex, 1);
             } else {
                 selectedNumber = Math.floor(Math.random() * (range.max - range.min + 1)) + range.min;
             }
 
             const finalDigits = padNumber(selectedNumber, maxDigits).split('');
+
+            // บันทึกทันทีก่อนวงล้อหมุน เพื่อไม่ให้เลขหายถ้าปิดหน้าเว็บกลางคัน
+            results.push(selectedNumber);
+            drawTimes.push(Date.now());
+            recomputeRemaining();
+            spinningIndex = results.length - 1;
+            updateResults();
 
             // Start animation
             isAnimating = true;
@@ -900,8 +920,8 @@
                         // When all slots stopped
                         if (stoppedSlots === slotDigits.length) {
                             currentNumber = selectedNumber;
-                            results.push(selectedNumber);
-                            updateResults();
+                            spinningIndex = -1;
+                            renderResults();
                             isAnimating = false;
                             
                             // Enable button again
@@ -931,32 +951,36 @@
         function saveToLocalStorage() {
             try {
                 localStorage.setItem('lottery_results', JSON.stringify(results));
+                localStorage.setItem('lottery_drawTimes', JSON.stringify(drawTimes));
                 localStorage.setItem('lottery_allNumbers', JSON.stringify(allNumbers));
                 localStorage.setItem('lottery_remainingNumbers', JSON.stringify(remainingNumbers));
                 localStorage.setItem('lottery_currentMin', currentMin);
                 localStorage.setItem('lottery_currentMax', currentMax);
+                storageOk = true;
             } catch (e) {
+                storageOk = false;
                 console.log('Failed to save to localStorage:', e);
             }
         }
 
         // Load from localStorage
         function loadFromLocalStorage() {
+            if (!storageOk) return;
             try {
                 const savedResults = localStorage.getItem('lottery_results');
                 const savedAllNumbers = localStorage.getItem('lottery_allNumbers');
-                const savedRemainingNumbers = localStorage.getItem('lottery_remainingNumbers');
+                const savedDrawTimes = localStorage.getItem('lottery_drawTimes');
                 const savedMin = localStorage.getItem('lottery_currentMin');
                 const savedMax = localStorage.getItem('lottery_currentMax');
                 
                 if (savedResults) {
                     results = JSON.parse(savedResults);
+                    const times = savedDrawTimes ? JSON.parse(savedDrawTimes) : [];
+                    // ข้อมูลจากเวอร์ชันเก่าไม่มีเวลา ให้เป็น null
+                    drawTimes = results.map((_, i) => times[i] ?? null);
                 }
                 if (savedAllNumbers) {
                     allNumbers = JSON.parse(savedAllNumbers);
-                }
-                if (savedRemainingNumbers) {
-                    remainingNumbers = JSON.parse(savedRemainingNumbers);
                 }
                 if (savedMin !== null) {
                     currentMin = parseInt(savedMin);
@@ -964,23 +988,77 @@
                 if (savedMax !== null) {
                     currentMax = parseInt(savedMax);
                 }
+                recomputeRemaining();
             } catch (e) {
                 console.log('Failed to load from localStorage:', e);
             }
         }
 
+        // ใส่ช่วงตัวเลขที่บันทึกไว้กลับลงในช่องกรอก
+        function restoreRangeInputs() {
+            if (!Number.isInteger(currentMin) || !Number.isInteger(currentMax)) return;
+            document.getElementById('minNumber').value = currentMin;
+            document.getElementById('maxNumber').value = currentMax;
+            if (!isAnimating) {
+                adjustSlotDigits(String(currentMax).length);
+            }
+        }
+
+        function saveSettings() {
+            try {
+                localStorage.setItem('lottery_settings', JSON.stringify({
+                    showAllResults: document.getElementById('showAllResults').checked,
+                    uniqueValue: document.getElementById('uniqueValue').checked
+                }));
+            } catch (e) {
+                console.log('Failed to save settings:', e);
+            }
+        }
+
+        function loadSettings() {
+            try {
+                const saved = JSON.parse(localStorage.getItem('lottery_settings'));
+                if (!saved) return;
+                document.getElementById('showAllResults').checked = saved.showAllResults === true;
+                document.getElementById('uniqueValue').checked = saved.uniqueValue !== false;
+            } catch (e) {
+                console.log('Failed to load settings:', e);
+            }
+        }
+
+        // โหลดข้อมูลที่แท็บอื่นบันทึกไว้มาแสดง
+        function syncFromStorage() {
+            const oldMin = currentMin;
+            const oldMax = currentMax;
+            loadFromLocalStorage();
+            if (currentMin !== oldMin || currentMax !== oldMax) {
+                restoreRangeInputs();
+            }
+            renderResults();
+        }
+
         function updateResults() {
+            renderResults();
+            saveToLocalStorage();
+        }
+
+        function renderResults() {
             const showAllResults = document.getElementById('showAllResults').checked;
             const resultsSection = document.getElementById('resultsSection');
             const resultsList = document.getElementById('resultsList');
             const countInfo = document.getElementById('countInfo');
 
+            // ไม่แสดงเลขที่วงล้อยังหมุนไม่จบ
+            const shown = results
+                .map((num, index) => ({ num, index, time: drawTimes[index] }))
+                .filter(item => item.index !== spinningIndex);
+
             // Show section only if checkbox is checked AND there are results
-            if (results.length > 0 && showAllResults) {
+            if (shown.length > 0 && showAllResults) {
                 resultsSection.style.display = 'block';
                 
-                resultsList.innerHTML = results.map((num, index) => `
-                    <div class="result-item">
+                resultsList.innerHTML = shown.map(({ num, index, time }) => `
+                    <div class="result-item" title="${time ? 'จับเมื่อ ' + new Date(time).toLocaleString('th-TH') : ''}">
                         <div class="item-number">${index + 1}.</div>
                         <div class="item-value">${num}</div>
                     </div>
@@ -988,26 +1066,27 @@
 
                 const uniqueValue = document.getElementById('uniqueValue').checked;
                 if (uniqueValue && allNumbers.length > 0) {
-                    countInfo.textContent = `ผู้โชคดี ${results.length} คน จาก ${allNumbers.length} หมายเลข | เหลืออีก ${remainingNumbers.length} หมายเลข`;
+                    countInfo.textContent = `ผู้โชคดี ${shown.length} คน จาก ${allNumbers.length} หมายเลข | เหลืออีก ${remainingNumbers.length + results.length - shown.length} หมายเลข`;
                 } else {
-                    countInfo.textContent = `จับรางวัลไปแล้วทั้งหมด ${results.length} ครั้ง`;
+                    countInfo.textContent = `จับรางวัลไปแล้วทั้งหมด ${shown.length} ครั้ง`;
                 }
             } else {
                 resultsSection.style.display = 'none';
             }
-            
-            // Save to localStorage after update
-            saveToLocalStorage();
         }
 
         function clearResults() {
+            if (isAnimating) return;
+
             const confirmClear = confirm('🗑️ ต้องการล้างรายชื่อผู้โชคดีทั้งหมดหรือไม่?');
             if (!confirmClear) return;
 
             results = [];
+            drawTimes = [];
             
             // Clear localStorage
             localStorage.removeItem('lottery_results');
+            localStorage.removeItem('lottery_drawTimes');
             localStorage.removeItem('lottery_allNumbers');
             localStorage.removeItem('lottery_remainingNumbers');
             localStorage.removeItem('lottery_currentMin');
@@ -1034,6 +1113,9 @@
 
             const range = getNumberRange();
             if (!range) return;
+
+            // ใช้ข้อมูลล่าสุดเสมอ เผื่อมีการจับจากแท็บอื่น
+            loadFromLocalStorage();
 
             // Initialize if not yet
             if (allNumbers.length === 0) {
@@ -1078,15 +1160,11 @@
             uniqueNumbers.forEach(num => {
                 if (!results.includes(num)) {
                     results.push(num);
+                    drawTimes.push(null);
                     addedCount++;
-                    
-                    // Remove from remainingNumbers
-                    const index = remainingNumbers.indexOf(num);
-                    if (index > -1) {
-                        remainingNumbers.splice(index, 1);
-                    }
                 }
             });
+            recomputeRemaining();
 
             // Clear input
             document.getElementById('addNumbersInput').value = '';
@@ -1108,11 +1186,13 @@
         }
 
         // Update results display when checkbox changes
-        document.getElementById('showAllResults').addEventListener('change', updateResults);
+        document.getElementById('showAllResults').addEventListener('change', function() {
+            saveSettings();
+            renderResults();
+        });
         document.getElementById('uniqueValue').addEventListener('change', function() {
-            if (this.checked && allNumbers.length > 0) {
-                remainingNumbers = [...allNumbers].filter(num => !results.includes(num));
-            }
+            saveSettings();
+            renderResults();
         });
         
         // Speed slider control
@@ -1141,13 +1221,21 @@
 
         // Load data from localStorage on page load
         loadFromLocalStorage();
+        loadSettings();
+        restoreRangeInputs();
+        
+        // แท็บอื่นบันทึกข้อมูล หรือกลับมาที่หน้านี้ด้วยปุ่ม Back
+        window.addEventListener('storage', syncFromStorage);
+        window.addEventListener('pageshow', event => {
+            if (event.persisted) syncFromStorage();
+        });
         
         // Initialize display
         updateSlotDisplay(0);
         
         // Update results display if there are saved results
         if (results.length > 0) {
-            updateResults();
+            renderResults();
         }
 
         // Settings toggle function
