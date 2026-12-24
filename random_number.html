@@ -629,7 +629,7 @@
             <div class="excel-control">
                 <label for="excelFile">📄 นำเข้ารายชื่อโต๊ะจาก Excel (.xlsx)</label>
                 <input type="file" id="excelFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
-                <p>ใช้คอลัมน์ A ของชีตแรก มีหัวตาราง “เลขโต๊ะที่มีสิทธิ์ลุ้นรางวัล” ได้ รองรับไม่เกิน 2,000 โต๊ะ และไฟล์ไม่เกิน 1 MB</p>
+                <p>ใช้คอลัมน์ A ของชีตแรก มีหัวตาราง “เลขโต๊ะที่มีสิทธิ์ลุ้นรางวัล” ได้ รองรับไม่เกิน 2,000 โต๊ะ และไฟล์ไม่เกิน 1 MB ระบบตัดช่องว่างในเลขโต๊ะออก</p>
                 <p id="sourceStatus" role="status"></p>
                 <button type="button" id="rangeModeButton" onclick="useNumberRange()" hidden>กลับไปใช้ช่วงตัวเลข</button>
             </div>
@@ -746,12 +746,50 @@
         let isImporting = false;
 
         function updateSourceStatus() {
-            document.getElementById('sourceStatus').textContent = importedNumbers
-                ? `ใช้รายชื่อจาก Excel ${importedNumbers.length} โต๊ะ`
-                : 'ใช้ช่วงตัวเลข Min - Max';
+            const collision = importedNumbers ? findDisplayCollision(importedNumbers) : null;
+            document.getElementById('sourceStatus').textContent = collision
+                ? `⚠️ เลขโต๊ะ ${collision[0]} และ ${collision[1]} แสดงเป็น ${collision[2]} เหมือนกัน กรุณาแก้ไขและนำเข้าไฟล์ใหม่`
+                : importedNumbers ? `ใช้รายชื่อจาก Excel ${importedNumbers.length} โต๊ะ` : 'ใช้ช่วงตัวเลข Min - Max';
             document.getElementById('rangeModeButton').hidden = !importedNumbers;
             document.getElementById('minNumber').disabled = !!importedNumbers;
             document.getElementById('maxNumber').disabled = !!importedNumbers;
+        }
+
+        function normalizeTableNumber(value) {
+            return String(value).replace(/\s/g, '');
+        }
+
+        function getImportedDigitCount(numbers = importedNumbers) {
+            return numbers.reduce((max, number) => Math.max(max, Array.from(number).length), 1);
+        }
+
+        function formatTableNumber(number, digitCount) {
+            const value = normalizeTableNumber(number);
+            const match = value.match(/^(.*?)([0-9]+)$/u);
+            if (match) {
+                const padding = Math.max(0, digitCount - Array.from(value).length);
+                return match[1] + '0'.repeat(padding) + match[2];
+            }
+            return '0'.repeat(Math.max(0, digitCount - Array.from(value).length)) + value;
+        }
+
+        function findDisplayCollision(numbers) {
+            const digitCount = getImportedDigitCount(numbers);
+            const displayed = new Map();
+            for (const number of numbers) {
+                const formatted = formatTableNumber(number, digitCount);
+                if (displayed.has(formatted) && displayed.get(formatted) !== number) {
+                    return [displayed.get(formatted), number, formatted];
+                }
+                displayed.set(formatted, number);
+            }
+            return null;
+        }
+
+        function resetImportedDisplay() {
+            const digitCount = getImportedDigitCount();
+            adjustSlotDigits(digitCount);
+            updateSlotDisplay('–'.repeat(digitCount));
         }
 
         function validateExcelArchive(buffer) {
@@ -796,13 +834,15 @@
                 if (cell.value === null || cell.value === undefined || cell.value === '') return;
                 if (cell.type !== 2 && cell.type !== 3) throw new Error(`แถว ${rowNumber}: กรุณาใช้ตัวเลขหรือข้อความเท่านั้น (ไม่ใช้สูตร)`);
                 if (cell.type === 2 && (!Number.isSafeInteger(cell.value) || cell.value < 0)) throw new Error(`แถว ${rowNumber}: เลขโต๊ะต้องเป็นจำนวนเต็มไม่ติดลบ`);
-                const value = String(cell.value).trim();
+                let value = String(cell.value).trim();
                 if (!value) return;
                 if (first && value === 'เลขโต๊ะที่มีสิทธิ์ลุ้นรางวัล') {
                     first = false;
                     return;
                 }
                 first = false;
+                value = normalizeTableNumber(value);
+                if (!value) return;
                 if (Array.from(value).length > 12) throw new Error(`แถว ${rowNumber}: เลขโต๊ะยาวเกิน 12 ตัวอักษร`);
                 numbers.push(value);
                 if (numbers.length > 2000) throw new Error('ไฟล์มีรายชื่อเกิน 2,000 แถว');
@@ -814,6 +854,7 @@
         function parseExcelInWorker(buffer) {
             if (!window.Worker) return parseExcel(buffer);
             const script = `importScripts(${JSON.stringify(new URL('vendor/exceljs.min.js', location.href).href)});
+                const normalizeTableNumber = ${normalizeTableNumber.toString()};
                 const parseExcel = ${parseExcel.toString()};
                 onmessage = async event => {
                     try { postMessage({ result: await parseExcel(event.data) }); }
@@ -869,6 +910,8 @@
                 const buffer = await file.arrayBuffer();
                 validateExcelArchive(buffer);
                 const parsed = await parseExcelInWorker(buffer);
+                const collision = findDisplayCollision(parsed.numbers);
+                if (collision) throw new Error(`เลขโต๊ะ ${collision[0]} และ ${collision[1]} แสดงเป็น ${collision[2]} เหมือนกัน กรุณาแก้ไขไฟล์`);
                 loadFromLocalStorage();
                 if (results.length && !confirm('การนำเข้าจะล้างผลการจับรางวัลเดิม ต้องการดำเนินการต่อหรือไม่?')) return;
                 importedNumbers = parsed.numbers;
@@ -877,8 +920,7 @@
                 drawTimes = [];
                 recomputeRemaining();
                 const saved = updateResults();
-                adjustSlotDigits(1);
-                updateSlotDisplay('–');
+                resetImportedDisplay();
                 if (saved) alert(`✅ นำเข้าสำเร็จ ${importedNumbers.length} โต๊ะ${parsed.duplicates ? ` (ตัดรายการซ้ำ ${parsed.duplicates} แถว)` : ''}`);
             } catch (error) {
                 console.error('Excel import failed:', error);
@@ -1018,6 +1060,13 @@
 
             // Check and initialize numbers (will detect range changes)
             if (!initializeNumbers()) return;
+            if (importedNumbers) {
+                const collision = findDisplayCollision(importedNumbers);
+                if (collision) {
+                    alert(`⚠️ เลขโต๊ะ ${collision[0]} และ ${collision[1]} แสดงเป็น ${collision[2]} เหมือนกัน กรุณาแก้ไขและนำเข้าไฟล์ใหม่`);
+                    return;
+                }
+            }
 
             const uniqueValue = document.getElementById('uniqueValue').checked;
             const range = importedNumbers ? null : getNumberRange();
@@ -1056,7 +1105,7 @@
             }
 
             const finalDigits = importedNumbers
-                ? Array.from(selectedNumber)
+                ? Array.from(formatTableNumber(selectedNumber, getImportedDigitCount()))
                 : padNumber(selectedNumber, String(range.max).length).split('');
             adjustSlotDigits(finalDigits.length);
 
@@ -1189,6 +1238,11 @@
                     currentMax = parseInt(savedMax);
                 }
                 importedNumbers = savedImported ? JSON.parse(savedImported) : null;
+                if (importedNumbers) {
+                    importedNumbers = [...new Set(importedNumbers.map(normalizeTableNumber))];
+                    allNumbers = importedNumbers.slice();
+                    results = results.map(normalizeTableNumber);
+                }
                 recomputeRemaining();
             } catch (e) {
                 console.log('Failed to load from localStorage:', e);
@@ -1232,11 +1286,13 @@
             if (isAnimating || isImporting) return;
             const oldMin = currentMin;
             const oldMax = currentMax;
+            const oldImported = importedNumbers ? JSON.stringify(importedNumbers) : null;
             loadFromLocalStorage();
-            if (currentMin !== oldMin || currentMax !== oldMax) {
+            if (currentMin !== oldMin || currentMax !== oldMax || (oldImported && !importedNumbers)) {
                 restoreRangeInputs();
             }
             updateSourceStatus();
+            if (importedNumbers && JSON.stringify(importedNumbers) !== oldImported) resetImportedDisplay();
             renderResults();
         }
 
@@ -1259,6 +1315,8 @@
             // Show section only if checkbox is checked AND there are results
             if (shown.length > 0 && showAllResults) {
                 resultsSection.style.display = 'block';
+                const digitCount = importedNumbers ? getImportedDigitCount() : 0;
+                const ambiguous = importedNumbers && findDisplayCollision(importedNumbers);
                 
                 resultsList.replaceChildren();
                 const fragment = document.createDocumentFragment();
@@ -1271,7 +1329,7 @@
                     number.textContent = `${index + 1}.`;
                     const value = document.createElement('div');
                     value.className = 'item-value';
-                    value.textContent = num;
+                    value.textContent = importedNumbers && !ambiguous ? formatTableNumber(num, digitCount) : num;
                     item.append(number, value);
                     fragment.appendChild(item);
                 });
@@ -1304,8 +1362,7 @@
             
             const range = importedNumbers ? null : getNumberRange();
             if (importedNumbers) {
-                adjustSlotDigits(1);
-                updateSlotDisplay('–');
+                resetImportedDisplay();
             } else if (range) {
                 const maxDigits = String(range.max).length;
                 adjustSlotDigits(maxDigits);
@@ -1326,6 +1383,11 @@
 
             const range = importedNumbers ? null : getNumberRange();
             if (!importedNumbers && !range) return;
+            const collision = importedNumbers ? findDisplayCollision(importedNumbers) : null;
+            if (collision) {
+                alert(`⚠️ เลขโต๊ะ ${collision[0]} และ ${collision[1]} แสดงเป็น ${collision[2]} เหมือนกัน กรุณาแก้ไขและนำเข้าไฟล์ใหม่`);
+                return;
+            }
 
             // Initialize if not yet
             if (allNumbers.length === 0) {
@@ -1335,13 +1397,19 @@
             const numbersToAdd = [];
             const parts = input.split(',');
             const eligible = importedNumbers ? new Set(allNumbers) : null;
+            const digitCount = importedNumbers ? getImportedDigitCount() : 0;
+            const formattedEligible = importedNumbers
+                ? new Map(allNumbers.map(number => [formatTableNumber(number, digitCount), number]))
+                : null;
 
             for (const part of parts) {
                 const trimmed = part.trim();
                 
                 // Check if it's a range (e.g., "5-10")
                 if (eligible) {
-                    if (eligible.has(trimmed)) numbersToAdd.push(trimmed);
+                    const number = normalizeTableNumber(trimmed);
+                    if (eligible.has(number)) numbersToAdd.push(number);
+                    else if (formattedEligible.has(number)) numbersToAdd.push(formattedEligible.get(number));
                 } else if (trimmed.includes('-')) {
                     const [start, end] = trimmed.split('-').map(s => parseInt(s.trim()));
                     if (!isNaN(start) && !isNaN(end) && start <= end) {
@@ -1445,7 +1513,8 @@
         });
         
         // Initialize display
-        if (!importedNumbers) updateSlotDisplay(0);
+        if (importedNumbers) resetImportedDisplay();
+        else updateSlotDisplay(0);
         
         // Update results display if there are saved results
         if (results.length > 0) {
