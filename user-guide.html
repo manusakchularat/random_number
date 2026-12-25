@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>คู่มือการใช้งานระบบจับรางวัล</title>
+    <style>
+        :root { color-scheme: light; font-family: "Segoe UI", Tahoma, sans-serif; color: #19304b; background: #edf4fa; }
+        * { box-sizing: border-box; }
+        body { margin: 0; line-height: 1.7; }
+        .hero { background: linear-gradient(120deg, #123f70, #176fb2); color: white; padding: 2.5rem 1.5rem; }
+        .hero > div, main { max-width: 1000px; margin: auto; }
+        .hero p { margin: .4rem 0 0; color: #e6f4ff; }
+        h1, h2, h3 { line-height: 1.35; }
+        h1 { margin: 0; font-size: clamp(1.7rem, 5vw, 2.6rem); }
+        h2 { color: #14568d; margin-top: 0; }
+        h3 { margin-bottom: .35rem; }
+        main { padding: 1.5rem; }
+        section, nav { background: white; border: 1px solid #d5e4f0; border-radius: 12px; padding: 1.5rem; margin-bottom: 1rem; }
+        nav ul { display: flex; flex-wrap: wrap; gap: .4rem 1.5rem; list-style: none; padding: 0; margin: 0; }
+        a { color: #075e9c; }
+        a:focus-visible { outline: 3px solid #f0a000; outline-offset: 3px; }
+        ol, ul { padding-left: 1.5rem; }
+        li { margin: .3rem 0; }
+        .note, .warning { border-left: 4px solid #2687c5; background: #edf7ff; padding: .8rem 1rem; margin: 1rem 0; }
+        .warning { border-color: #df8c08; background: #fff7e6; }
+        code, kbd { font-family: Consolas, monospace; background: #edf3f7; border-radius: 4px; padding: .08rem .3rem; overflow-wrap: anywhere; }
+        table { border-collapse: collapse; width: 100%; margin: .8rem 0; }
+        th, td { padding: .45rem .7rem; border: 1px solid #cddde9; text-align: left; }
+        th { background: #eaf4fb; }
+        .table-wrap { overflow-x: auto; }
+        .footer { color: #546b7f; font-size: .9rem; }
+        @media print {
+            :root { background: white; }
+            .hero { background: white; color: #19304b; padding: 0; }
+            .hero p { color: #19304b; }
+            main { padding: 0; }
+            section, nav { border: 0; border-bottom: 1px solid #ccc; border-radius: 0; padding: .6rem 0; break-inside: avoid; }
+            a { color: inherit; }
+        }
+    </style>
+</head>
+<body>
+    <header class="hero">
+        <div>
+            <h1>คู่มือการใช้งานระบบจับรางวัล</h1>
+            <p>เตรียมเลขโต๊ะ นำเข้า Excel และจับรางวัลอย่างมั่นใจ</p>
+        </div>
+    </header>
+    <main>
+        <nav aria-label="สารบัญ">
+            <h2>สารบัญ</h2>
+            <ul>
+                <li><a href="#start">เริ่มใช้งาน</a></li>
+                <li><a href="#excel">เตรียมไฟล์ Excel</a></li>
+                <li><a href="#draw">นำเข้าและจับรางวัล</a></li>
+                <li><a href="#range">ใช้ช่วงตัวเลข</a></li>
+                <li><a href="#results">จัดการผลรางวัล</a></li>
+                <li><a href="#storage">ข้อมูลและความเร็ว</a></li>
+                <li><a href="#troubleshooting">แก้ปัญหา</a></li>
+            </ul>
+        </nav>
+
+        <section id="start">
+            <h2>1. เริ่มใช้งาน</h2>
+            <ol>
+                <li>เปิด <a href="random_number.html">หน้าระบบจับรางวัล</a> ด้วยเว็บเบราว์เซอร์ หากใช้งานจากไฟล์ในเครื่อง ให้เปิด <code>random_number.html</code> และเก็บโฟลเดอร์ <code>vendor</code>, ไฟล์ <code>spin-sound.mp3</code> และ <code>win-sound.mp3</code> ไว้ในโฟลเดอร์เดียวกัน</li>
+                <li>ส่วนตั้งค่าจะแสดงอยู่บนหน้าจอ หากต้องการซ่อนหรือเปิดอีกครั้ง ให้ <strong>ดับเบิลคลิก</strong> ปุ่มแถบตั้งค่าด้านบน</li>
+                <li>เลือกใช้รายชื่อจาก Excel หรือช่วงตัวเลขตามขั้นตอนด้านล่าง แล้วตรวจสอบสถานะใต้ช่องนำเข้า</li>
+            </ol>
+            <div class="note">เปิดคู่มือจากลิงก์ในส่วนตั้งค่าได้ในแท็บใหม่ หรือเปิดไฟล์คู่มือโดยตรงหากใช้งานออฟไลน์ กด <strong>Full Screen</strong> บนหน้าโปรแกรมเพื่อแสดงเต็มจอ</div>
+        </section>
+
+        <section id="excel">
+            <h2>2. เตรียมไฟล์ Excel</h2>
+            <p>บันทึกเป็นไฟล์ <strong>.xlsx</strong> โดยใส่เลขโต๊ะใน <strong>คอลัมน์ A ของชีตแรก</strong> หนึ่งโต๊ะต่อหนึ่งแถว ตัวอย่าง:</p>
+            <div class="table-wrap">
+                <table>
+                    <caption>ตัวอย่างคอลัมน์ A</caption>
+                    <thead><tr><th scope="col">แถว</th><th scope="col">ข้อมูลใน Excel</th></tr></thead>
+                    <tbody>
+                        <tr><td>1</td><td>เลขโต๊ะที่มีสิทธิ์ลุ้นรางวัล</td></tr>
+                        <tr><td>2</td><td>1</td></tr>
+                        <tr><td>3</td><td>2</td></tr>
+                        <tr><td>4</td><td>151</td></tr>
+                        <tr><td>5</td><td>N 1</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <ul>
+                <li>หัวตารางตามตัวอย่างมีหรือไม่มีก็ได้ แต่หากมี ต้องตรงกับข้อความ <code>เลขโต๊ะที่มีสิทธิ์ลุ้นรางวัล</code></li>
+                <li>ไฟล์ไม่เกิน <strong>1 MB</strong> และไม่เกิน <strong>2,000 รายการ</strong>; ชีตแรกไม่เกิน 10,000 แถว และข้อมูลหลังแตกไฟล์ไม่เกิน 12 MB</li>
+                <li>ใช้ตัวเลขจำนวนเต็มไม่ติดลบหรือข้อความ ยาวไม่เกิน 12 ตัวอักษรหลังตัดช่องว่าง ไม่ใช้สูตรในคอลัมน์ A หากต้องการเก็บเลขที่มีศูนย์นำหน้า ให้ตั้งเซลล์เป็นข้อความ</li>
+                <li>ระบบตัดช่องว่างออก เช่น <code>N 1</code> เป็น <code>N1</code> และตัดเลขซ้ำหลังตัดช่องว่าง</li>
+            </ul>
+            <h3>การแสดงเลขบนหน้าจอ</h3>
+            <p>จำนวนช่องคงที่ตามเลขที่ยาวที่สุดในรายชื่อ เช่น หากยาวที่สุด 3 ตัวอักษร <code>1</code> จะแสดงเป็น <code>001</code> และ <code>N 1</code> จะแสดงเป็น <code>N01</code></p>
+            <div class="warning"><strong>ตรวจเลขที่อาจสับสน:</strong> หากเลขต่างกันแต่แสดงเหมือนกันหลังเติมศูนย์ เช่น <code>1</code> กับ <code>001</code> ระบบจะไม่รับไฟล์ ให้แก้เลขใน Excel แล้วนำเข้าใหม่</div>
+        </section>
+
+        <section id="draw">
+            <h2>3. นำเข้าและจับรางวัล</h2>
+            <ol>
+                <li>ในส่วน <strong>นำเข้ารายชื่อโต๊ะจาก Excel (.xlsx)</strong> เลือกไฟล์ที่เตรียมไว้ รอข้อความแจ้งผล และตรวจสอบจำนวนโต๊ะที่นำเข้าสำเร็จ</li>
+                <li>ตรวจสอบข้อความสถานะว่า <strong>ใช้รายชื่อจาก Excel</strong> และจำนวนโต๊ะตรงกับที่ต้องการ</li>
+                <li>เลือก <strong>แสดงค่าไม่ซ้ำกัน (Unique Value)</strong> หากไม่ต้องการให้โต๊ะเดิมได้รับรางวัลซ้ำ เมื่อนำเครื่องหมายออก โต๊ะเดิมมีโอกาสถูกสุ่มอีก</li>
+                <li>หากต้องการดูรายชื่อผู้โชคดี ให้เลือก <strong>แสดงผลลัพธ์ทั้งหมด (List all Results)</strong> แล้วปรับ <strong>ความเร็วการหมุน</strong> ตามต้องการ</li>
+                <li>กด <strong>จับรางวัล</strong> รอวงล้อหยุด แล้วอ่านเลขผู้โชคดี กดจับรางวัลครั้งถัดไปได้เมื่อการหมุนสิ้นสุด</li>
+            </ol>
+            <div class="warning">หากมีผลรางวัลเดิม การนำเข้าไฟล์ใหม่จะถามยืนยันก่อนล้างผลเดิม ตรวจสอบก่อนกดยืนยัน เมื่อจับครบทุกโต๊ะในโหมดไม่ซ้ำ ระบบจะถามว่าต้องการเริ่มใหม่หรือไม่</div>
+        </section>
+
+        <section id="range">
+            <h2>4. ใช้ช่วงตัวเลขแทน Excel</h2>
+            <ol>
+                <li>หากกำลังใช้รายชื่อ Excel ให้กด <strong>กลับไปใช้ช่วงตัวเลข</strong> แล้วอ่านและยืนยันข้อความเตือน การเปลี่ยนโหมดจะล้างผลจับรางวัลเดิม</li>
+                <li>กรอก <strong>ตัวเลขเริ่มต้น (Min)</strong> และ <strong>ตัวเลขสิ้นสุด (Max)</strong> โดย Min ต้องน้อยกว่า Max จากนั้นกด <strong>จับรางวัล</strong></li>
+            </ol>
+            <p>โหมดนี้สุ่มทุกจำนวนเต็มในช่วงที่กำหนด รวมเลขต้นและเลขท้าย จึงไม่เหมาะกับรายชื่อที่มีเลขขาดหรือมีตัวอักษร เช่น <code>N1</code> ให้ใช้ Excel แทน</p>
+            <div class="warning">หากเปลี่ยนช่วงหลังจากมีผลจับ ระบบจะถามว่าต้องการล้างผลเก่าหรือไม่ ตรวจสอบคำถามก่อนเลือก</div>
+        </section>
+
+        <section id="results">
+            <h2>5. จัดการผลและตั้งค่าหน้าจอ</h2>
+            <h3>เพิ่มเลขที่จับไปแล้ว</h3>
+            <p>กรอกในช่อง <strong>เพิ่มหมายเลขที่สุ่มไปแล้ว</strong> แล้วกด <strong>เพิ่มหมายเลข</strong> เลขเหล่านี้จะถูกนับเป็นผลที่จับแล้วและไม่ถูกสุ่มซ้ำเมื่อเปิดตัวเลือกไม่ซ้ำ</p>
+            <ul>
+                <li>โหมด Excel: คั่นด้วยจุลภาค เช่น <code>1, N 1</code> หรือค่าที่แสดงหลังเติมศูนย์ <code>001, N01</code> โดยเลขต้องอยู่ในรายชื่อที่นำเข้า</li>
+                <li>โหมดช่วงตัวเลข: ใส่ <code>5, 10, 25</code> หรือช่วง <code>5-10</code> ได้</li>
+            </ul>
+            <h3>ล้างผลรางวัล</h3>
+            <p>เลือก <strong>แสดงผลลัพธ์ทั้งหมด</strong> เพื่อแสดงส่วนรายชื่อผู้โชคดี จากนั้นกด <strong>ล้างรายชื่อ</strong> และยืนยัน ระบบล้างผลที่จับแล้ว แต่ยังเก็บรายชื่อโต๊ะจาก Excel ไว้ ทำให้เลขเหล่านั้นมีสิทธิ์ถูกสุ่มอีก</p>
+            <h3>ปรับข้อความ</h3>
+            <p>แก้ข้อความหัวเรื่อง ข้อความรอง และข้อความปุ่มปิดการตั้งค่าได้ในส่วนตั้งค่า ข้อความปุ่มจะปรากฏเมื่อซ่อนส่วนตั้งค่า</p>
+        </section>
+
+        <section id="storage">
+            <h2>6. ข้อมูลอยู่ที่ไหน และทำไมอาจรอ</h2>
+            <p>ไฟล์ Excel ถูกอ่านในเบราว์เซอร์ของเครื่อง ไม่ได้ส่งไปเซิร์ฟเวอร์ โปรแกรมเก็บรายชื่อและผลจับใน <strong>localStorage</strong> ของเบราว์เซอร์ ไม่ได้เก็บไฟล์ Excel ต้นฉบับ ผลจะถูกบันทึกก่อนแอนิเมชันหมุน</p>
+            <div class="warning">ใช้เบราว์เซอร์ เครื่อง และตำแหน่งเปิดโปรแกรมเดิมเมื่อต้องการผลเก่า การล้างข้อมูลเบราว์เซอร์ โหมดส่วนตัว หรือการเปลี่ยนเครื่อง/ที่อยู่ที่เปิด อาจทำให้ไม่พบข้อมูล ควรสำรองไฟล์ Excel และจดผลรางวัลแยกไว้ และใช้สุ่มจากแท็บเดียวเพื่อป้องกันข้อมูลชนกัน</div>
+            <p>การหมุนเป็นแอนิเมชันที่ตั้งใจให้รอ สามารถปรับแถบความเร็วได้ ส่วนการอ่านเขียนข้อมูลและแสดงผลจำนวนมากอาจทำให้หน่วงบนบางเครื่อง ควรทดลองไฟล์จริงและเครื่องที่จะใช้ก่อนเริ่มงาน</p>
+        </section>
+
+        <section id="troubleshooting">
+            <h2>7. แก้ปัญหาเบื้องต้น</h2>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th scope="col">อาการ</th><th scope="col">วิธีตรวจสอบ</th></tr></thead>
+                    <tbody>
+                        <tr><td>นำเข้าไม่สำเร็จ</td><td>ตรวจนามสกุล .xlsx ขนาดไฟล์ ข้อมูลในคอลัมน์ A ของชีตแรก จำนวนแถว สูตร และเลขที่แสดงซ้ำตามข้อความแจ้ง แล้วแก้ไฟล์ก่อนเลือกใหม่</td></tr>
+                        <tr><td>ไม่เห็นผลรางวัล</td><td>เลือก <strong>แสดงผลลัพธ์ทั้งหมด</strong> และรอให้วงล้อหยุดก่อน</td></tr>
+                        <tr><td>หมุนช้า</td><td>ปรับแถบ <strong>ความเร็วการหมุน</strong> ให้เร็วขึ้น หากยังหน่วงให้ทดลองปิดการแสดงผลทั้งหมดและทดสอบบนเครื่องที่จะใช้จริง</td></tr>
+                        <tr><td>แจ้งว่าบันทึกไม่ได้</td><td>อย่าปิดหน้าเว็บ จดผลที่จับแล้ว ตรวจสอบพื้นที่จัดเก็บและการตั้งค่าของเบราว์เซอร์ก่อนดำเนินการต่อ</td></tr>
+                        <tr><td>ไม่มีเสียง</td><td>ตรวจระดับเสียง สิทธิ์เล่นเสียงของเบราว์เซอร์ และไฟล์เสียงทั้งสองไฟล์ในโฟลเดอร์โปรแกรม</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        <p class="footer">สามารถสั่งพิมพ์จากเมนูเบราว์เซอร์ หรือบันทึกเป็น PDF เพื่อแจกผู้ใช้งาน</p>
+    </main>
+</body>
+</html>

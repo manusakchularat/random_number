@@ -140,6 +140,18 @@
         .excel-control p { margin: 8px 0; color: #333; }
         .excel-control button { padding: 8px 16px; font-size: 0.9em; }
 
+        .guide-link {
+            display: inline-block;
+            margin: 8px 15px 0;
+            color: #075e9c;
+            font-weight: bold;
+        }
+
+        .guide-link:focus-visible {
+            outline: 3px solid #ff9800;
+            outline-offset: 3px;
+        }
+
         .input-group {
             display: flex;
             flex-direction: column;
@@ -626,6 +638,7 @@
         </button>
 
         <div class="input-section" id="settingsSection">
+            <a class="guide-link" href="user-guide.html" target="_blank" rel="noopener noreferrer">📖 คู่มือการใช้งาน (เปิดแท็บใหม่)</a>
             <div class="excel-control">
                 <label for="excelFile">📄 นำเข้ารายชื่อโต๊ะจาก Excel (.xlsx)</label>
                 <input type="file" id="excelFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
